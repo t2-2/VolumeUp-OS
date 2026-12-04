@@ -1,0 +1,24 @@
+---
+componentName: volumeup
+welcomeStyleCalamares: true
+strings:
+    productName:         VolumeUp OS
+    shortProductName:    VolumeUp
+    version:             "@VERSION@"
+    shortVersion:        "@VERSION@"
+    versionedName:       VolumeUp OS @VERSION@
+    shortVersionedName:  VolumeUp @VERSION@
+    bootloaderEntryName: VolumeUp OS
+    productUrl:          ""
+    supportUrl:          ""
+    releaseNotesUrl:     ""
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "logo.png"
+slideshow:               "show.qml"
+style:
+   sidebarBackground:    "#161618"
+   sidebarText:          "#F2F2F3"
+   sidebarTextSelect:    "#0B0B0C"
+   sidebarTextHighlight: "#F2F2F3"

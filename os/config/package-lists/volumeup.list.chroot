@@ -1,0 +1,53 @@
+# live system
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+sudo
+ca-certificates
+curl
+jq
+dbus-user-session
+polkitd
+# kernel (linux-surface; see docs/DECISIONS.md) and firmware
+linux-image-surface
+iptsd
+libwacom-surface
+intel-microcode
+firmware-iwlwifi
+firmware-atheros
+firmware-misc-nonfree
+# kiosk: Cage (single-app Wayland compositor). No desktop environment.
+cage
+libgl1-mesa-dri
+libegl1
+libgbm1
+libglx-mesa0
+xkb-data
+fonts-inter
+fonts-noto-core
+adwaita-icon-theme
+plymouth
+# network / bluetooth / audio
+network-manager
+bluez
+pipewire
+pipewire-pulse
+pipewire-bin
+wireplumber
+libspa-0.2-bluetooth
+playerctl
+# hardware / power
+brightnessctl
+upower
+power-profiles-daemon
+zram-tools
+# VolumeUp OS shell runtime
+python3
+python3-gi
+gir1.2-gtk-4.0
+python3-evdev
+# branded installer
+calamares
+calamares-settings-debian
+qt6-wayland

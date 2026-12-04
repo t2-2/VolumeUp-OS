@@ -1,0 +1,13 @@
+# Manual hardware checklist (record date, device, result, notes)
+- [ ] ISO boots from USB; branded splash shows; lands in Sidra without a desktop
+- [ ] Touch: tap/scroll in Sidra; top-edge swipe opens the shell; 64 px buttons usable
+- [ ] Wi-Fi: scan, connect with OSK password, reconnect after unplugging the router
+- [ ] Bluetooth: pair/connect headphones; audio routes to them; disconnect
+- [ ] Internal speakers and headphone output; volume slider and media keys
+- [ ] Brightness slider (never reaches 0), battery percentage, power profile
+- [ ] Sleep/wake via power key; screen orientation correct on boot
+- [ ] Apple Music sign-in; **DRM playback works** (Widevine); Now Playing shows title/art/progress; Previous/Next/seek work
+- [ ] Shuffle/repeat only if the client exposes them (not shown otherwise)
+- [ ] Error screen appears when Wi-Fi is turned off (~20 s) and closes when it returns; crash recovery (kill sidra x3)
+- [ ] Media keys on an external keyboard do not double-trigger with Sidra's own handling
+- [ ] Install to disk (only after the above): confirm prompts, boots, apt works

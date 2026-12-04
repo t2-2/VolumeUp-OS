@@ -1,0 +1,1 @@
+deb [signed-by=/etc/apt/trusted.gpg.d/surface.asc] https://pkg.surfacelinux.com/debian release main
