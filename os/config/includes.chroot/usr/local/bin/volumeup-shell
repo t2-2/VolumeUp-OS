@@ -1,0 +1,3 @@
+#!/bin/sh
+export PYTHONPATH=/usr/lib/volumeup/lib${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m vu_ui "$@"

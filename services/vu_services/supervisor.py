@@ -32,6 +32,13 @@ def online(host, port=443, timeout=2.0):
         return False
 
 
+def lang_flag(env=None):
+    """Chromium/Electron UI language flag from the session locale (Hebrew by default)."""
+    env = os.environ if env is None else env
+    v = (env.get("LANG") or "he").lower()
+    return "--lang=en-US" if v.startswith("en") else "--lang=he"
+
+
 def log(msg):
     print(f"volumeup-supervisor: {msg}", file=sys.stderr, flush=True)
 
@@ -61,6 +68,8 @@ def main():
             open_shell("--screen", "error", "--reason", "unavailable").wait()
             time.sleep(2)
             continue
+        if not any(a.startswith("--lang=") for a in cmd):
+            cmd.append(lang_flag())
         log(f"starting {' '.join(cmd)}")
         started = time.monotonic()
         proc = subprocess.Popen(cmd, env={**os.environ, "ELECTRON_OZONE_PLATFORM_HINT": "wayland"})

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+# ---- Hebrew (default) and English locales
+sed -i -e 's/^# *\(he_IL.UTF-8 UTF-8\)/\1/' -e 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+grep -q '^he_IL.UTF-8 UTF-8' /etc/locale.gen || echo 'he_IL.UTF-8 UTF-8' >> /etc/locale.gen
+grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen
+update-locale LANG=he_IL.UTF-8 LANGUAGE=he:en
+echo Asia/Jerusalem > /etc/timezone
+ln -sf /usr/share/zoneinfo/Asia/Jerusalem /etc/localtime
+fc-cache -f || true
+# ---- boot splash (fatal if the theme was not copied: that would mean includes.chroot ran after hooks)
+plymouth-set-default-theme volumeup
+# ---- services
+systemctl set-default multi-user.target
+systemctl enable volumeup-hwdetect.service volumeup-session.service
+systemctl enable NetworkManager.service bluetooth.service zramswap.service || true
+for u in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer fstrim.timer; do
+  systemctl mask "$u" 2>/dev/null || true
+done
+chmod 0440 /etc/sudoers.d/volumeup
+# ---- kernel: remove the stock Debian kernel if apt pulled it in as a dependency (unless it is the only one)
+if ls /boot/vmlinuz-*surface* >/dev/null 2>&1; then
+  dpkg -l 'linux-image-*-amd64' 2>/dev/null | awk '/^ii/{print $2}' | xargs -r apt-get purge -y || true
+fi
+update-initramfs -c -k all
+# live-build locates the kernel by flavour suffix ("-amd64"); linux-surface kernels are named differently,
+# so give each non-matching kernel/initrd a "-amd64"-suffixed copy. (Documented in docs/BUILD-FAILURE-ANALYSIS.md)
+for k in /boot/vmlinuz-*; do
+  v=${k#/boot/vmlinuz-}
+  case "$v" in *-amd64) continue ;; esac
+  [ -f "/boot/vmlinuz-$v-amd64" ] || cp "$k" "/boot/vmlinuz-$v-amd64"
+  [ -f "/boot/initrd.img-$v-amd64" ] || cp "/boot/initrd.img-$v" "/boot/initrd.img-$v-amd64"
+done
+ls -la /boot

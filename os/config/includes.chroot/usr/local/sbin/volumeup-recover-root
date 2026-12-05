@@ -1,0 +1,11 @@
+#!/bin/sh
+# Root helper. Only whitelisted actions; no arbitrary arguments are ever passed to a shell.
+set -eu
+case "${1:-}" in
+  network)   systemctl restart NetworkManager.service ;;
+  bluetooth) systemctl restart bluetooth.service ;;
+  session)   systemctl restart volumeup-session.service ;;
+  reboot)    systemctl reboot ;;
+  poweroff)  systemctl poweroff ;;
+  *) echo "refused: unknown action" >&2; exit 2 ;;
+esac

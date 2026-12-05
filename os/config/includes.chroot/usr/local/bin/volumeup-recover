@@ -1,0 +1,11 @@
+#!/bin/sh
+# User-level recovery actions. Root-only actions go through the whitelisted helper.
+set -eu
+case "${1:-}" in
+  player)  pkill -x sidra || true ;;                # supervisor restarts it
+  ui)      pkill -f 'vu_ui' || true ;;
+  audio)   systemctl --user restart pipewire pipewire-pulse wireplumber ;;
+  network|bluetooth|session|reboot|poweroff)
+           exec sudo -n /usr/local/sbin/volumeup-recover-root "$1" ;;
+  *) echo "usage: volumeup-recover {player|ui|audio|network|bluetooth|session|reboot|poweroff}" >&2; exit 2 ;;
+esac

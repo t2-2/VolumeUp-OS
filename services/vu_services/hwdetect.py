@@ -41,11 +41,22 @@ def detect(sysfs="/sys", proc="/proc"):
     }
 
 
-def main(out="/run/volumeup/hw.json"):
+def main(out="/run/volumeup/hw.json", report_out="/run/volumeup/hw-report.json"):
+    import sys
+    from . import hwreport
+    if "--report" in sys.argv:          # human-readable report for docs/HARDWARE-COMPATIBILITY.md
+        print(hwreport.as_text(hwreport.live_report()))
+        return
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w") as f:
         json.dump(detect(), f, indent=2)
     os.chmod(out, 0o644)
+    try:
+        with open(report_out, "w") as f:
+            json.dump(hwreport.live_report(), f, indent=2)
+        os.chmod(report_out, 0o644)
+    except Exception as e:  # noqa: BLE001 - report is best effort; never block boot
+        print(f"hwdetect: report failed: {e}")
 
 
 if __name__ == "__main__":

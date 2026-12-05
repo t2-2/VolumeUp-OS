@@ -1,0 +1,18 @@
+#!/bin/sh
+# Sidra (current default music client) must be installed in the image. The .deb is downloaded and
+# checksum-verified on the BUILD HOST by scripts/fetch-sidra.sh. This hook installs it if live-build
+# has not already, then verifies it. Any failure here fails the build.
+set -eu
+installed() { dpkg -s sidra 2>/dev/null | grep -q '^Status: install ok installed'; }
+if ! installed; then
+  deb=$(ls /var/lib/volumeup/updates/Sidra-*-linux-amd64.deb 2>/dev/null | head -n1 || true)
+  [ -n "$deb" ] || { echo "FATAL: no Sidra .deb available in the chroot" >&2; ls -la /var/lib/volumeup /root/packages 2>&1 || true; exit 1; }
+  apt-get install -y --no-install-recommends "$deb"
+fi
+installed || { echo "FATAL: Sidra is not installed" >&2; exit 1; }
+[ -x /opt/Sidra/sidra ] || { echo "FATAL: /opt/Sidra/sidra missing" >&2; exit 1; }
+if ldd /opt/Sidra/sidra 2>&1 | grep -q 'not found'; then
+  echo "FATAL: Sidra has unresolved shared libraries:" >&2; ldd /opt/Sidra/sidra | grep 'not found' >&2; exit 1
+fi
+rm -f /var/lib/volumeup/updates/Sidra-*.deb   # keep the image small; the updater downloads fresh packages
+echo "Sidra OK: $(dpkg-query -W -f='${Version}' sidra)"

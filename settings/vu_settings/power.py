@@ -27,7 +27,8 @@ def battery():
     pct = p.get_cached_property("Percentage").unpack()
     st = p.get_cached_property("State").unpack()
     tte = p.get_cached_property("TimeToEmpty").unpack()
-    return {"percentage": pct, "state": st, "text": format_battery(pct, st, tte)}
+    return {"percentage": pct, "state": st, "state_name": UPOWER_STATES.get(st, "unknown"), "seconds": tte,
+            "text": format_battery(pct, st, tte)}
 
 
 def parse_profiles(text):
