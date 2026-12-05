@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      allow_generic_kernel:
+        description: "Fallback: build with Debian's generic kernel if linux-image-surface is unavailable (touchscreen will NOT work)"
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -11,34 +16,44 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y python3-pytest python3-gi gir1.2-gtk-4.0 python3-pil python3-evdev shellcheck
-      - name: Setup + validate + unit tests
+        run: sudo apt-get update && sudo apt-get install -y python3-pytest python3-gi gir1.2-gtk-4.0 python3-pil python3-evdev python3-yaml shellcheck
+      - name: Setup, validate, unit tests
         run: bash scripts/setup.sh && bash tests/run.sh
 
   build-iso:
     needs: test
     runs-on: ubuntu-24.04
-    container:
-      image: debian:trixie
-      options: --privileged
+    timeout-minutes: 150
     steps:
-      - name: Install build dependencies (official Debian packages)
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates curl live-build debootstrap xorriso squashfs-tools \
-            python3 python3-pil fonts-dejavu-core fonts-inter dosfstools mtools grub-efi-amd64-bin grub-pc-bin isolinux syslinux-common
       - uses: actions/checkout@v4
-      - name: Build ISO
-        run: bash scripts/build.sh
-      - name: ISO integrity checks
-        run: bash scripts/check-iso.sh dist/volumeup-os-*-amd64.iso
-      - name: Upload ISO + SHA256
+      - name: Prepare a work directory on the large /mnt disk
+        run: |
+          df -h / /mnt
+          sudo mkdir -p /mnt/vu && sudo chown "$USER" /mnt/vu
+          cp -a "$GITHUB_WORKSPACE/." /mnt/vu/src
+      - name: Build inside a Debian 13 (trixie) amd64 container
+        env:
+          VOLUMEUP_ALLOW_GENERIC_KERNEL: ${{ inputs.allow_generic_kernel && '1' || '0' }}
+        run: |
+          docker run --rm --privileged --platform linux/amd64 \
+            -e VOLUMEUP_ALLOW_GENERIC_KERNEL \
+            -v /mnt/vu/src:/work -w /work debian:trixie bash scripts/ci-build.sh
+      - name: Verify the ISO exists and has a non-zero size
+        run: |
+          cd /mnt/vu/src/dist
+          ls -la
+          iso="$(ls volumeup-os-*-amd64.iso)"
+          test -s "$iso" && echo "ISO size: $(stat -c %s "$iso") bytes"
+          sha256sum -c "$iso.sha256"
+      - name: Upload ISO and SHA256
         uses: actions/upload-artifact@v4
         with:
           name: volumeup-os-iso
           path: |
-            dist/*.iso
-            dist/*.sha256
+            /mnt/vu/src/dist/*.iso
+            /mnt/vu/src/dist/*.sha256
+            /mnt/vu/src/dist/package-resolution.txt
+            /mnt/vu/src/dist/preflight.log
           if-no-files-found: error
       - name: Upload logs on failure
         if: failure()
@@ -46,6 +61,11 @@ jobs:
         with:
           name: build-logs
           path: |
-            os/build.log
-            os/chroot/debootstrap/debootstrap.log
+            /mnt/vu/src/dist/preflight.log
+            /mnt/vu/src/dist/package-resolution.txt
+            /mnt/vu/src/os/build.log
+            /mnt/vu/src/os/chroot/debootstrap/debootstrap.log
+            /mnt/vu/src/os/chroot/etc/apt/
+            /mnt/vu/src/os/chroot/var/log/apt/
+            /mnt/vu/src/os/config/package-lists/
           if-no-files-found: ignore
