@@ -26,6 +26,14 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the repository is complete
+        run: |
+          missing=0
+          for f in scripts/ci-build.sh scripts/build.sh scripts/setup.sh scripts/prepare.sh scripts/fetch-sidra.sh \
+                   scripts/preflight.sh scripts/stage.sh scripts/check-iso.sh os/auto/config os/auto/build VERSION; do
+            [ -f "$f" ] || { echo "::error::missing file in the repository: $f (upload the FULL project, not only the workflow)"; missing=1; }
+          done
+          [ $missing -eq 0 ] || exit 1
       - name: Prepare a work directory on the large /mnt disk
         run: |
           df -h / /mnt
