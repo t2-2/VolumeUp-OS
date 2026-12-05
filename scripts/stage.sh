@@ -14,6 +14,8 @@ install -D -m 0755 recovery/volumeup-recover-root "$INC/usr/local/sbin/volumeup-
 python3 branding/generate.py build/branding
 THEME="$INC/usr/share/plymouth/themes/volumeup"
 install -D -m 0644 build/branding/logo.png "$THEME/logo.png"
+install -D -m 0644 build/branding/bar.png "$THEME/bar.png"
+install -D -m 0644 build/branding/grub-bg.png "$INC/usr/share/volumeup/branding/grub-bg.png"
 install -D -m 0644 build/branding/logo.png "$INC/etc/calamares/branding/volumeup/logo.png"
 install -D -m 0644 build/branding/wallpaper-1920x1080.png "$INC/usr/share/volumeup/branding/wallpaper.png"
 install -D -m 0644 build/branding/icon-512.png "$INC/usr/share/volumeup/branding/icon-512.png"

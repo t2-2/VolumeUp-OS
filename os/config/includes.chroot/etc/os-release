@@ -1,6 +1,0 @@
-PRETTY_NAME="VolumeUp OS @VERSION@"
-NAME="VolumeUp OS"
-VERSION="@VERSION@"
-VERSION_ID="@VERSION@"
-ID=volumeup
-ID_LIKE=debian

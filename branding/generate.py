@@ -54,12 +54,28 @@ def wallpaper(w=1920, h=1080):
     return im
 
 
+def bar(w=24, h=240):
+    """White pill used by the animated boot splash (equalizer bars); the splash scales it each frame."""
+    im = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
+    ImageDraw.Draw(im).rounded_rectangle([0, 0, w * SS - 1, h * SS - 1], radius=w * SS // 2, fill=WHITE)
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def grub_background(w=1920, h=1080):
+    im = Image.new("RGB", (w, h), BG)
+    lg = logo()
+    im.paste(lg, ((w - lg.width) // 2, (h - lg.height) // 2 - 40), lg)
+    return im
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     logo().save(os.path.join(out, "logo.png"))
     icon(512).save(os.path.join(out, "icon-512.png"))
     icon(128).save(os.path.join(out, "icon-128.png"))
     wallpaper().save(os.path.join(out, "wallpaper-1920x1080.png"))
+    bar().save(os.path.join(out, "bar.png"))
+    grub_background().save(os.path.join(out, "grub-bg.png"))
     print("branding written to", out)
 
 

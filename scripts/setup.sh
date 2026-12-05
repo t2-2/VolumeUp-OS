@@ -18,6 +18,13 @@ DIRS=(
   os/config/hooks/live
   os/config/hooks/normal
   "$INC/etc/sudoers.d"
+  "$INC/etc/NetworkManager/conf.d"
+  "$INC/etc/default/grub.d"
+  "$INC/etc/fonts"
+  "$INC/etc/calamares/modules"
+  "$INC/usr/share/volumeup"
+  os/config/includes.chroot_before_packages/etc/apt/trusted.gpg.d
+  os/config/packages.chroot
   "$INC/etc/systemd/system"
   "$INC/etc/systemd/logind.conf.d"
   "$INC/etc/volumeup"
@@ -46,152 +53,11 @@ write() {
 }
 echo "== phase 2: writing files"
 
-write os/auto/config 0755 <<'EOF'
-#!/bin/sh
-# VolumeUp OS - live-build configuration (Debian 13 "trixie", amd64, UEFI)
-set -e
-lb config noauto \
-  --mode debian \
-  --distribution trixie \
-  --architectures amd64 \
-  --archive-areas "main contrib non-free non-free-firmware" \
-  --debian-installer none \
-  --binary-images iso-hybrid \
-  --bootloaders grub-efi \
-  --uefi-secure-boot disable \
-  --linux-packages none \
-  --linux-flavours none \
-  --apt-indices false \
-  --apt-recommends false \
-  --firmware-chroot true \
-  --firmware-binary true \
-  --memtest none \
-  --iso-application "VolumeUp OS" \
-  --iso-publisher "VolumeUp OS Project" \
-  --iso-volume "VOLUMEUP" \
-  --image-name "volumeup-os" \
-  --bootappend-live "boot=live components quiet splash loglevel=0 vt.global_cursor_default=0 systemd.show_status=0 live-config.username=volumeup live-config.hostname=volumeup live-config.user-default-groups=audio,video,input,netdev,plugdev,bluetooth live-config.locales=en_US.UTF-8" \
-  --bootappend-live-failsafe "boot=live components live-config.username=volumeup live-config.hostname=volumeup live-config.user-default-groups=audio,video,input,netdev,plugdev,bluetooth nomodeset volumeup.safe=1" \
-  "${@}"
-EOF
-write os/auto/build 0755 <<'EOF'
-#!/bin/sh
-set -e
-lb build noauto "${@}" 2>&1 | tee build.log
-EOF
 write os/auto/clean 0755 <<'EOF'
 #!/bin/sh
 set -e
 lb clean noauto "${@}"
 rm -f build.log
-EOF
-
-write os/config/package-lists/volumeup.list.chroot 0644 <<'EOF'
-# live system
-live-boot
-live-config
-live-config-systemd
-systemd-sysv
-sudo
-ca-certificates
-curl
-jq
-dbus-user-session
-polkitd
-# kernel (linux-surface; see docs/DECISIONS.md) and firmware
-linux-image-surface
-iptsd
-libwacom-surface
-intel-microcode
-firmware-iwlwifi
-firmware-atheros
-firmware-misc-nonfree
-# kiosk: Cage (single-app Wayland compositor). No desktop environment.
-cage
-libgl1-mesa-dri
-libegl1
-libgbm1
-libglx-mesa0
-xkb-data
-fonts-inter
-fonts-noto-core
-adwaita-icon-theme
-plymouth
-# network / bluetooth / audio
-network-manager
-bluez
-pipewire
-pipewire-pulse
-pipewire-bin
-wireplumber
-libspa-0.2-bluetooth
-playerctl
-# hardware / power
-brightnessctl
-upower
-power-profiles-daemon
-zram-tools
-# VolumeUp OS shell runtime
-python3
-python3-gi
-gir1.2-gtk-4.0
-python3-evdev
-# branded installer
-calamares
-calamares-settings-debian
-qt6-wayland
-EOF
-
-write os/config/archives/surface.list.chroot 0644 <<'EOF'
-deb [signed-by=/etc/apt/trusted.gpg.d/surface.asc] https://pkg.surfacelinux.com/debian release main
-EOF
-
-write os/config/hooks/live/0100-sidra.hook.chroot 0755 <<'EOF'
-#!/bin/sh
-# Install Sidra (current default Apple Music client) from the official GitHub release.
-# SHA-256 is verified against the digest GitHub publishes. The build FAILS if Sidra cannot be installed.
-set -eu
-API="https://api.github.com/repos/wimpysworld/sidra/releases/latest"
-json=$(curl -fsSL "$API")
-asset=$(printf '%s' "$json" | jq -r '[.assets[] | select(.name | test("linux-amd64\\.deb$"))][0]')
-[ "$asset" != "null" ] || { echo "No linux-amd64 .deb in latest Sidra release" >&2; exit 1; }
-url=$(printf '%s' "$asset" | jq -r '.browser_download_url')
-name=$(printf '%s' "$asset" | jq -r '.name')
-digest=$(printf '%s' "$asset" | jq -r '.digest // empty')
-tag=$(printf '%s' "$json" | jq -r '.tag_name')
-mkdir -p /var/lib/volumeup/updates
-curl -fsSL -o "/var/lib/volumeup/updates/$name" "$url"
-case "$digest" in
-  sha256:*)
-    want=${digest#sha256:}
-    have=$(sha256sum "/var/lib/volumeup/updates/$name" | cut -d' ' -f1)
-    [ "$want" = "$have" ] || { echo "Sidra digest mismatch" >&2; exit 1; } ;;
-  *) echo "WARNING: no digest published for $name; integrity not verified" >&2 ;;
-esac
-apt-get install -y --no-install-recommends "/var/lib/volumeup/updates/$name"
-mkdir -p /usr/share/volumeup
-printf '%s\n' "$tag" > /usr/share/volumeup/sidra-release
-echo "Installed Sidra $tag"
-EOF
-
-write os/config/hooks/live/0200-volumeup.hook.chroot 0755 <<'EOF'
-#!/bin/sh
-set -eu
-plymouth-set-default-theme volumeup || true
-systemctl set-default multi-user.target
-systemctl enable volumeup-hwdetect.service volumeup-session.service
-systemctl enable NetworkManager.service bluetooth.service zramswap.service || true
-for u in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer fstrim.timer; do
-  systemctl mask "$u" 2>/dev/null || true
-done
-chmod 0440 /etc/sudoers.d/volumeup
-# Installer branding: point Calamares at the VolumeUp OS branding component
-if [ -f /etc/calamares/settings.conf ]; then
-  sed -i 's/^branding:.*/branding: volumeup/' /etc/calamares/settings.conf
-fi
-# Drop the stock Debian kernel if it was pulled in as a dependency
-dpkg -l 'linux-image-*-amd64' 2>/dev/null | awk '/^ii/{print $2}' | xargs -r apt-get purge -y || true
-update-initramfs -u -k all || true
 EOF
 
 write os/config/hooks/normal/0100-boot-branding.hook.binary 0755 <<'EOF'
@@ -217,12 +83,6 @@ EOF
 write "$INC/etc/issue" 0644 <<'EOF'
 VolumeUp OS @VERSION@ \n \l
 
-EOF
-write "$INC/etc/sudoers.d/volumeup" 0440 <<'EOF'
-# The kiosk user may run exactly these root helpers (the helpers validate their arguments).
-volumeup ALL=(root) NOPASSWD: /usr/local/sbin/volumeup-recover-root, /usr/local/sbin/volumeup-update
-# Installer (live session only is enforced by the UI); SETENV lets it reach the Wayland socket.
-volumeup ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares
 EOF
 write "$INC/etc/volumeup/player.conf" 0644 <<'EOF'
 # Default music client: Sidra (Apple Music). Read by volumeup-supervisor. key=value, no quoting.
@@ -258,38 +118,6 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=PYTHONPATH=/usr/lib/volumeup/lib
 ExecStart=/usr/bin/python3 -m vu_services.hwdetect
-
-[Install]
-WantedBy=multi-user.target
-EOF
-write "$INC/etc/systemd/system/volumeup-session.service" 0644 <<'EOF'
-[Unit]
-Description=VolumeUp OS kiosk session (Cage)
-After=systemd-user-sessions.service plymouth-quit-wait.service systemd-logind.service volumeup-hwdetect.service
-Conflicts=getty@tty1.service
-Before=getty@tty1.service
-ConditionPathExists=/dev/tty1
-
-[Service]
-User=volumeup
-PAMName=login
-TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
-StandardInput=tty-fail
-StandardOutput=journal
-StandardError=journal
-UtmpIdentifier=tty1
-UtmpMode=user
-Environment=XDG_SESSION_TYPE=wayland
-Environment=XDG_CURRENT_DESKTOP=VolumeUp
-Environment=WLR_NO_HARDWARE_CURSORS=1
-ExecStartPre=-/usr/bin/plymouth deactivate
-ExecStart=/usr/bin/cage -d -s -- /usr/local/bin/volumeup-session
-ExecStopPost=-/usr/bin/plymouth quit
-Restart=always
-RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
@@ -353,18 +181,67 @@ ImageDir=/usr/share/plymouth/themes/volumeup
 ScriptFile=/usr/share/plymouth/themes/volumeup/volumeup.script
 EOF
 write "$INC/usr/share/plymouth/themes/volumeup/volumeup.script" 0644 <<'EOF'
-Window.SetBackgroundTopColor(0.043, 0.043, 0.047);
-Window.SetBackgroundBottomColor(0.043, 0.043, 0.047);
+# Animated boot splash: logo fades in, nine equalizer bars ("volume up") dance under it and react to boot progress.
+bgc = 0.043;
+Window.SetBackgroundTopColor(bgc, bgc, 0.047);
+Window.SetBackgroundBottomColor(bgc, bgc, 0.047);
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+
 logo.image = Image("logo.png");
+k = Math.Min(1.0, (sw * 0.8) / logo.image.GetWidth());
+k = Math.Min(k, (sh * 0.45) / logo.image.GetHeight());
+if (k < 1.0)
+  logo.image = logo.image.Scale(Math.Int(logo.image.GetWidth() * k), Math.Int(logo.image.GetHeight() * k));
+lw = logo.image.GetWidth();
+lh = logo.image.GetHeight();
 logo.sprite = Sprite(logo.image);
-logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
-logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2);
+logo.x = (sw - lw) / 2;
+logo.y = sh * 0.5 - lh * 0.8;
+logo.sprite.SetPosition(logo.x, logo.y, 10);
+logo.sprite.SetOpacity(0);
+
+bar.image = Image("bar.png");
+NB = 9;
+bw = Math.Int(lw * 0.035);
+if (bw < 6) bw = 6;
+gap = Math.Int(bw * 0.9);
+total = NB * bw + (NB - 1) * gap;
+bx0 = (sw - total) / 2;
+maxH = Math.Int(lh * 0.55);
+minH = Math.Int(bw * 1.3);
+baseY = Math.Int(logo.y + lh + maxH + lh * 0.12);
+for (i = 0; i < NB; i++) {
+  bars[i].sprite = Sprite();
+  bars[i].sprite.SetOpacity(0);
+}
+
 frame = 0;
+progress = 0.0;
+
 fun refresh() {
   frame++;
-  logo.sprite.SetOpacity(0.78 + 0.22 * Math.Sin(frame / 18.0));
+  t = frame / 50.0;
+  fade = Math.Min(1.0, t / 0.9);
+  logo.sprite.SetOpacity(fade);
+  energy = 0.35 + 0.65 * Math.Min(1.0, progress);
+  for (i = 0; i < NB; i++) {
+    w1 = 0.5 + 0.5 * Math.Sin(t * 4.2 + i * 0.75);
+    w2 = 0.5 + 0.5 * Math.Sin(t * 2.3 - i * 1.3);
+    f = (0.6 * w1 + 0.4 * w2) * energy;
+    h = Math.Int(minH + (maxH - minH) * f);
+    bars[i].sprite.SetImage(bar.image.Scale(bw, h));
+    bars[i].sprite.SetPosition(bx0 + i * (bw + gap), baseY - h, 5);
+    bars[i].sprite.SetOpacity(fade);
+  }
 }
 Plymouth.SetRefreshFunction(refresh);
+
+fun on_progress(time, p) {
+  progress = p;
+}
+Plymouth.SetBootProgressFunction(on_progress);
 EOF
 
 # ---- installer branding (Calamares)
@@ -408,6 +285,433 @@ Presentation {
         }
     }
 }
+EOF
+
+write os/auto/config 0755 <<'EOF'
+#!/bin/sh
+# VolumeUp OS - live-build configuration (Debian 13 "trixie", amd64, UEFI)
+set -e
+HE="live-config.locales=he_IL.UTF-8 live-config.keyboard-layouts=il,us live-config.keyboard-options=grp:alt_shift_toggle live-config.timezone=Asia/Jerusalem"
+USER_OPTS="live-config.username=volumeup live-config.hostname=volumeup live-config.user-default-groups=audio,video,input,netdev,plugdev,bluetooth"
+lb config noauto \
+  --mode debian \
+  --distribution trixie \
+  --architectures amd64 \
+  --archive-areas "main contrib non-free non-free-firmware" \
+  --debootstrap-options "--include=ca-certificates,gnupg" \
+  --debian-installer none \
+  --binary-images iso-hybrid \
+  --bootloaders grub-efi \
+  --uefi-secure-boot disable \
+  --linux-packages none \
+  --apt-indices false \
+  --apt-recommends false \
+  --firmware-chroot false \
+  --firmware-binary false \
+  --memtest none \
+  --iso-application "VolumeUp OS" \
+  --iso-publisher "VolumeUp OS Project" \
+  --iso-volume "VOLUMEUP" \
+  --image-name "volumeup-os" \
+  --bootappend-live "boot=live components quiet splash loglevel=0 vt.global_cursor_default=0 systemd.show_status=0 $USER_OPTS $HE" \
+  --bootappend-live-failsafe "boot=live components nomodeset volumeup.safe=1 $USER_OPTS $HE" \
+  "${@}"
+EOF
+
+write os/auto/build 0755 <<'EOF'
+#!/bin/bash
+# pipefail matters: without it `lb build | tee` would hide a failed build behind tee's exit status.
+set -euo pipefail
+lb build noauto "${@}" 2>&1 | tee build.log
+EOF
+
+write os/config/package-lists/volumeup.list.chroot 0644 <<'EOF'
+# Base packages. EVERY name here is verified against Debian trixie by scripts/preflight.sh before the build.
+# Kernel/firmware packages are resolved separately (volumeup-surface / volumeup-firmware lists, generated).
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+systemd-timesyncd
+sudo
+ca-certificates
+curl
+jq
+dbus-user-session
+polkitd
+util-linux
+usbutils
+pciutils
+iw
+rfkill
+# localisation: Hebrew (default) + English
+locales
+tzdata
+keyboard-configuration
+console-setup
+fonts-inter
+fonts-noto-core
+fonts-dejavu-core
+adwaita-icon-theme
+# kiosk: Cage (single-app Wayland compositor). No desktop environment.
+cage
+libgl1-mesa-dri
+libegl1
+libgbm1
+libglx-mesa0
+xkb-data
+xdg-utils
+plymouth
+# network / bluetooth / audio
+network-manager
+bluez
+pipewire
+pipewire-pulse
+pipewire-bin
+wireplumber
+libspa-0.2-bluetooth
+playerctl
+# power / hardware
+brightnessctl
+upower
+power-profiles-daemon
+zram-tools
+mokutil
+# VolumeUp OS shell runtime
+python3
+python3-gi
+gir1.2-gtk-4.0
+python3-evdev
+# installer (Calamares) and what the installed system needs to boot
+calamares
+calamares-settings-debian
+qt6-wayland
+grub-efi-amd64
+grub-efi-amd64-bin
+efibootmgr
+dosfstools
+e2fsprogs
+parted
+EOF
+
+write os/config/hooks/live/0100-sidra.hook.chroot 0755 <<'EOF'
+#!/bin/sh
+# Sidra (current default music client) must be installed in the image. The .deb is downloaded and
+# checksum-verified on the BUILD HOST by scripts/fetch-sidra.sh. This hook installs it if live-build
+# has not already, then verifies it. Any failure here fails the build.
+set -eu
+installed() { dpkg -s sidra 2>/dev/null | grep -q '^Status: install ok installed'; }
+if ! installed; then
+  deb=$(ls /var/lib/volumeup/updates/Sidra-*-linux-amd64.deb 2>/dev/null | head -n1 || true)
+  [ -n "$deb" ] || { echo "FATAL: no Sidra .deb available in the chroot" >&2; ls -la /var/lib/volumeup /root/packages 2>&1 || true; exit 1; }
+  apt-get install -y --no-install-recommends "$deb"
+fi
+installed || { echo "FATAL: Sidra is not installed" >&2; exit 1; }
+[ -x /opt/Sidra/sidra ] || { echo "FATAL: /opt/Sidra/sidra missing" >&2; exit 1; }
+if ldd /opt/Sidra/sidra 2>&1 | grep -q 'not found'; then
+  echo "FATAL: Sidra has unresolved shared libraries:" >&2; ldd /opt/Sidra/sidra | grep 'not found' >&2; exit 1
+fi
+rm -f /var/lib/volumeup/updates/Sidra-*.deb   # keep the image small; the updater downloads fresh packages
+echo "Sidra OK: $(dpkg-query -W -f='${Version}' sidra)"
+EOF
+
+write os/config/hooks/live/0200-volumeup.hook.chroot 0755 <<'EOF'
+#!/bin/sh
+set -eu
+# ---- Hebrew (default) and English locales
+sed -i -e 's/^# *\(he_IL.UTF-8 UTF-8\)/\1/' -e 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+grep -q '^he_IL.UTF-8 UTF-8' /etc/locale.gen || echo 'he_IL.UTF-8 UTF-8' >> /etc/locale.gen
+grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen
+update-locale LANG=he_IL.UTF-8 LANGUAGE=he:en
+echo Asia/Jerusalem > /etc/timezone
+ln -sf /usr/share/zoneinfo/Asia/Jerusalem /etc/localtime
+fc-cache -f || true
+# ---- boot splash (fatal if the theme was not copied: that would mean includes.chroot ran after hooks)
+plymouth-set-default-theme volumeup
+# ---- services
+systemctl set-default multi-user.target
+systemctl enable volumeup-hwdetect.service volumeup-session.service
+systemctl enable NetworkManager.service bluetooth.service zramswap.service || true
+for u in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer fstrim.timer; do
+  systemctl mask "$u" 2>/dev/null || true
+done
+chmod 0440 /etc/sudoers.d/volumeup
+# ---- kernel: remove the stock Debian kernel if apt pulled it in as a dependency (unless it is the only one)
+if ls /boot/vmlinuz-*surface* >/dev/null 2>&1; then
+  dpkg -l 'linux-image-*-amd64' 2>/dev/null | awk '/^ii/{print $2}' | xargs -r apt-get purge -y || true
+fi
+update-initramfs -c -k all
+# live-build locates the kernel by flavour suffix ("-amd64"); linux-surface kernels are named differently,
+# so give each non-matching kernel/initrd a "-amd64"-suffixed copy. (Documented in docs/BUILD-FAILURE-ANALYSIS.md)
+for k in /boot/vmlinuz-*; do
+  v=${k#/boot/vmlinuz-}
+  case "$v" in *-amd64) continue ;; esac
+  [ -f "/boot/vmlinuz-$v-amd64" ] || cp "$k" "/boot/vmlinuz-$v-amd64"
+  [ -f "/boot/initrd.img-$v-amd64" ] || cp "/boot/initrd.img-$v" "/boot/initrd.img-$v-amd64"
+done
+ls -la /boot
+EOF
+
+write os/config/hooks/live/0300-surface-source.hook.chroot 0755 <<'EOF'
+#!/bin/sh
+# Keep the linux-surface apt source in the image (live + installed system) so kernel updates keep coming.
+# Written last so earlier apt calls in the build do not see the source twice.
+set -eu
+if [ -s /etc/apt/trusted.gpg.d/linux-surface.gpg ] && dpkg -s linux-image-surface >/dev/null 2>&1; then
+  echo "deb [arch=amd64] https://pkg.surfacelinux.com/debian release main" > /etc/apt/sources.list.d/linux-surface.list
+fi
+EOF
+
+write "$INC/etc/sudoers.d/volumeup" 0440 <<'EOF'
+# The kiosk user may run exactly these root helpers (each validates its arguments).
+volumeup ALL=(root) NOPASSWD: /usr/local/sbin/volumeup-recover-root, /usr/local/sbin/volumeup-update, /usr/local/sbin/volumeup-config-root
+# Installer. The UI only offers it in a Live session; SETENV lets it reach the Wayland socket and the language.
+volumeup ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares
+EOF
+
+write "$INC/etc/systemd/system/volumeup-session.service" 0644 <<'EOF'
+[Unit]
+Description=VolumeUp OS kiosk session (Cage)
+After=systemd-user-sessions.service plymouth-quit-wait.service systemd-logind.service volumeup-hwdetect.service
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+User=volumeup
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_CURRENT_DESKTOP=VolumeUp
+Environment=WLR_NO_HARDWARE_CURSORS=1
+Environment=LANG=he_IL.UTF-8
+EnvironmentFile=-/etc/volumeup/session.env
+ExecStartPre=-/usr/bin/plymouth deactivate
+ExecStart=/usr/bin/cage -d -s -- /usr/local/bin/volumeup-session
+ExecStopPost=-/usr/bin/plymouth quit
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+write "$INC/etc/volumeup/session.env" 0644 <<'EOF'
+LANG=he_IL.UTF-8
+LANGUAGE=he:en
+XKB_DEFAULT_LAYOUT=il,us
+XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle
+EOF
+
+write "$INC/etc/default/keyboard" 0644 <<'EOF'
+XKBMODEL="pc105"
+XKBLAYOUT="il,us"
+XKBVARIANT=""
+XKBOPTIONS="grp:alt_shift_toggle"
+BACKSPACE="guess"
+EOF
+
+write "$INC/etc/NetworkManager/conf.d/10-volumeup.conf" 0644 <<'EOF'
+# Wi-Fi power saving off: avoids dropouts on Marvell/Atheros chips common in Surface devices (unverified on hardware).
+[connection]
+wifi.powersave = 2
+EOF
+
+write "$INC/etc/default/grub.d/volumeup.cfg" 0644 <<'EOF'
+GRUB_DISTRIBUTOR="VolumeUp OS"
+GRUB_TIMEOUT=2
+GRUB_BACKGROUND="/usr/share/volumeup/branding/grub-bg.png"
+GRUB_GFXMODE=auto
+GRUB_GFXPAYLOAD_LINUX=keep
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=0 vt.global_cursor_default=0 systemd.show_status=0"
+EOF
+
+write "$INC/etc/fonts/local.conf" 0644 <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <alias><family>sans-serif</family>
+    <prefer><family>Inter</family><family>Noto Sans Hebrew</family><family>Noto Sans</family><family>DejaVu Sans</family></prefer>
+  </alias>
+</fontconfig>
+EOF
+
+write "$INC/usr/share/volumeup/tested-hardware.json" 0644 <<'EOF'
+{"tested": [], "note": "Only items verified on a physical device by a person are listed here. Empty = nothing verified yet."}
+EOF
+
+write "$INC/usr/local/sbin/volumeup-config-root" 0755 <<'EOF'
+#!/bin/sh
+# Root helper: language and time zone. Whitelisted actions and validated arguments only.
+set -eu
+refuse() { echo "refused" >&2; exit 2; }
+case "${1:-}" in
+  language)
+    case "${2:-}" in
+      he) lang=he_IL.UTF-8; langs=he:en; layout=il,us ;;
+      en) lang=en_US.UTF-8; langs=en;    layout=us,il ;;
+      *) refuse ;;
+    esac
+    printf 'LANG=%s\nLANGUAGE=%s\nXKB_DEFAULT_LAYOUT=%s\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n' "$lang" "$langs" "$layout" > /etc/volumeup/session.env.tmp
+    mv /etc/volumeup/session.env.tmp /etc/volumeup/session.env
+    update-locale LANG="$lang" LANGUAGE="$langs"
+    systemctl restart volumeup-session.service ;;
+  timezone)
+    tz="${2:-}"
+    printf '%s' "$tz" | grep -Eq '^[A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2}$' || refuse
+    [ -f "/usr/share/zoneinfo/$tz" ] || refuse
+    timedatectl set-timezone "$tz" ;;
+  *) refuse ;;
+esac
+EOF
+
+write "$INC/usr/local/sbin/volumeup-install-guard" 0755 <<'EOF'
+#!/bin/sh
+# First step of the installer's exec sequence: abort BEFORE any disk is touched unless the user confirmed
+# the erase on the VolumeUp installer screen within the last hour.
+if find /run/user -maxdepth 2 -name volumeup-install-confirmed -mmin -60 2>/dev/null | grep -q .; then
+  exit 0
+fi
+echo "Disk erase was not confirmed on the VolumeUp installer screen. Aborting before any change." >&2
+exit 1
+EOF
+
+write "$INC/usr/local/sbin/volumeup-postinstall" 0755 <<'EOF'
+#!/bin/sh
+# Runs inside the TARGET system (Calamares shellprocess, chroot). Makes the installed system boot straight
+# into VolumeUp OS: creates the unprivileged kiosk user, enables services, mirrors the chosen language.
+set -eu
+groups=""
+for g in audio video input netdev plugdev bluetooth; do getent group "$g" >/dev/null && groups="$groups,$g"; done
+groups=${groups#,}
+id volumeup >/dev/null 2>&1 || useradd -m -s /bin/bash -G "$groups" -c "VolumeUp OS kiosk" volumeup
+passwd -l volumeup >/dev/null 2>&1 || true
+systemctl enable volumeup-hwdetect.service volumeup-session.service NetworkManager.service bluetooth.service || true
+systemctl set-default multi-user.target
+lang=he_IL.UTF-8
+[ -f /etc/default/locale ] && . /etc/default/locale 2>/dev/null || true
+lang=${LANG:-$lang}
+case "$lang" in
+  he*) printf 'LANG=%s\nLANGUAGE=he:en\nXKB_DEFAULT_LAYOUT=il,us\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n' "$lang" > /etc/volumeup/session.env ;;
+  *)   printf 'LANG=%s\nLANGUAGE=en\nXKB_DEFAULT_LAYOUT=us,il\nXKB_DEFAULT_OPTIONS=grp:alt_shift_toggle\n' "$lang" > /etc/volumeup/session.env ;;
+esac
+# the installed system is not a live system
+DEBIAN_FRONTEND=noninteractive apt-get -y purge live-boot live-boot-initramfs-tools live-config live-config-systemd 2>/dev/null || true
+exit 0
+EOF
+
+write "$INC/etc/calamares/settings.conf" 0644 <<'EOF'
+---
+# VolumeUp OS installer sequence. prompt-install shows Calamares' own confirmation before any disk change;
+# the guard step additionally requires the VolumeUp "erase disk" confirmation.
+modules-search: [ local ]
+instances:
+- id: guard
+  module: shellprocess
+  config: shellprocess_guard.conf
+- id: postinstall
+  module: shellprocess
+  config: shellprocess_postinstall.conf
+- id: efifallback
+  module: shellprocess
+  config: shellprocess_efifallback.conf
+sequence:
+- show:
+  - welcome
+  - locale
+  - keyboard
+  - partition
+  - users
+  - summary
+- exec:
+  - shellprocess@guard
+  - partition
+  - mount
+  - unpackfs
+  - machineid
+  - fstab
+  - locale
+  - keyboard
+  - localecfg
+  - users
+  - networkcfg
+  - hwclock
+  - services-systemd
+  - shellprocess@postinstall
+  - initramfs
+  - grubcfg
+  - bootloader
+  - shellprocess@efifallback
+  - umount
+- show:
+  - finished
+branding: volumeup
+prompt-install: true
+dont-chroot: false
+oem-setup: false
+disable-cancel: false
+disable-cancel-during-exec: true
+quit-at-end: false
+EOF
+
+write "$INC/etc/calamares/modules/partition.conf" 0644 <<'EOF'
+---
+efiSystemPartition: "/boot/efi"
+efiSystemPartitionSize: 512M
+efiSystemPartitionName: EFI
+userSwapChoices: [ none ]
+initialSwapChoice: none
+drawNestedPartitions: false
+alwaysShowPartitionLabels: true
+allowManualPartitioning: true
+initialPartitioningChoice: none
+defaultPartitionTableType: gpt
+defaultFileSystemType: "ext4"
+availableFileSystemTypes: [ "ext4" ]
+enableLuksAutomatedPartitioning: false
+requiredStorage: 8.0
+EOF
+
+write "$INC/etc/calamares/modules/unpackfs.conf" 0644 <<'EOF'
+---
+unpack:
+    - source: "/run/live/medium/live/filesystem.squashfs"
+      sourcefs: "squashfs"
+      destination: ""
+EOF
+
+write "$INC/etc/calamares/modules/shellprocess_guard.conf" 0644 <<'EOF'
+---
+dontChroot: true
+timeout: 20
+script:
+    - "/usr/local/sbin/volumeup-install-guard"
+EOF
+
+write "$INC/etc/calamares/modules/shellprocess_postinstall.conf" 0644 <<'EOF'
+---
+dontChroot: false
+timeout: 120
+script:
+    - "/usr/local/sbin/volumeup-postinstall"
+EOF
+
+write "$INC/etc/calamares/modules/shellprocess_efifallback.conf" 0644 <<'EOF'
+---
+# Also install GRUB to the UEFI fallback path (EFI/BOOT/BOOTX64.EFI): Surface firmware can forget NVRAM boot entries.
+dontChroot: false
+timeout: 120
+script:
+    - "grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram"
 EOF
 
 # ------------------------------------------------------------------ phase 3

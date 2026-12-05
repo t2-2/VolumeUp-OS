@@ -1,8 +1,0 @@
-#!/bin/sh
-# Rebrand boot-menu text before the ISO is assembled (best effort; every edit is logged).
-for f in boot/grub/*.cfg isolinux/*.cfg; do
-  [ -f "$f" ] || continue
-  sed -i -e 's/Debian GNU\/Linux/VolumeUp OS/g' -e 's/Debian/VolumeUp OS/g' -e 's/Live system/VolumeUp OS/g' "$f" \
-    && echo "branded $f"
-done
-exit 0
