@@ -10,6 +10,7 @@ LIVE="$(xorriso -indev "$ISO" -find /live -type f 2>/dev/null | tr -d "'")"
 grep -q 'filesystem.squashfs' <<<"$LIVE" && ok "live/filesystem.squashfs" || bad "squashfs missing"
 grep -Eq '/live/vmlinuz' <<<"$LIVE" && ok "kernel in /live" || bad "no kernel in /live"
 grep -Eq '/live/initrd' <<<"$LIVE" && ok "initrd in /live" || bad "no initrd in /live"
+echo "--- files under /live in the ISO ---"; echo "$LIVE"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 xorriso -osirrox on -indev "$ISO" -extract /live/filesystem.squashfs "$TMP/fs.squashfs" >/dev/null 2>&1
 LIST="$(unsquashfs -l "$TMP/fs.squashfs" 2>/dev/null || true)"

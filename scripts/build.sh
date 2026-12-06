@@ -9,6 +9,15 @@ bash scripts/preflight.sh
 bash scripts/stage.sh
 ( cd os && sh auto/config && bash auto/build )
 mkdir -p dist
+# The kernel and initrd must be in the image tree before the ISO is trusted: fail with diagnostics otherwise.
+if ! ls os/binary/live/vmlinuz* >/dev/null 2>&1 || ! ls os/binary/live/initrd* >/dev/null 2>&1; then
+  echo "ERROR: no kernel/initrd in os/binary/live" >&2
+  echo "--- os/binary/live ---" >&2; ls -la os/binary/live >&2 || true
+  echo "--- os/chroot/boot ---" >&2; ls -la os/chroot/boot >&2 || true
+  grep -n -i -E 'kernel|vmlinuz|initrd|linux-image' os/build.log | tail -n 40 >&2 || true
+  exit 1
+fi
+ls -la os/binary/live
 # Find the ISO wherever live-build put it; it must exist and be non-empty.
 mapfile -t ISOS < <(find os -maxdepth 2 -name '*.iso' -size +1M | sort)
 if [ ${#ISOS[@]} -eq 0 ]; then

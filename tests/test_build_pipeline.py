@@ -13,7 +13,7 @@ R = lambda p: open(os.path.join(ROOT, p)).read()  # noqa: E731
 def test_lb_config_is_correct_for_trixie_uefi():
     c = R("os/auto/config")
     for needle in ('--distribution trixie', '--architectures amd64', '--debootstrap-options "--include=ca-certificates,gnupg"',
-                   '--linux-packages none', '--bootloaders grub-efi', '--iso-volume "VOLUMEUP"', 'non-free-firmware'):
+                   '--bootloaders grub-efi', '--iso-volume "VOLUMEUP"', 'non-free-firmware'):
         assert needle in c, needle
 
 
@@ -40,9 +40,13 @@ def test_surface_packages_are_required_and_verified_not_dropped():
     assert "FATAL: linux-image-surface not found" in pre
 
 
-def test_kernel_flavour_naming_workaround_present():
+def test_kernel_is_selected_deterministically_and_live_build_kernel_step_is_not_disabled():
+    assert "--linux-packages none" not in R("os/auto/config")          # that skipped the kernel in the live tree
     h = R("os/config/hooks/live/0200-volumeup.hook.chroot")
-    assert 'vmlinuz-$v-amd64' in h and 'initrd.img-$v-amd64' in h
+    assert 'vmlinuz-$KV-amd64' in h and 'initrd.img-$KV-amd64' in h and "dpkg -L" in h
+    assert "FATAL: linux-image-surface is not installed" in h             # never silently ship the stock kernel
+    b = R("scripts/build.sh")
+    assert "os/binary/live/vmlinuz" in b and "os/binary/live/initrd" in b
 
 
 def test_sidra_is_fetched_and_verified_on_host():

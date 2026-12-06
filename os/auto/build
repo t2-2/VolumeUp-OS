@@ -1,4 +1,0 @@
-#!/bin/bash
-# pipefail matters: without it `lb build | tee` would hide a failed build behind tee's exit status.
-set -euo pipefail
-lb build noauto "${@}" 2>&1 | tee build.log

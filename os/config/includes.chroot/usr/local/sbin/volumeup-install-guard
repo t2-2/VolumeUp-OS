@@ -1,8 +1,0 @@
-#!/bin/sh
-# First step of the installer's exec sequence: abort BEFORE any disk is touched unless the user confirmed
-# the erase on the VolumeUp installer screen within the last hour.
-if find /run/user -maxdepth 2 -name volumeup-install-confirmed -mmin -60 2>/dev/null | grep -q .; then
-  exit 0
-fi
-echo "Disk erase was not confirmed on the VolumeUp installer screen. Aborting before any change." >&2
-exit 1

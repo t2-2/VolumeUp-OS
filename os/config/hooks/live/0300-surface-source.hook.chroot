@@ -1,7 +1,0 @@
-#!/bin/sh
-# Keep the linux-surface apt source in the image (live + installed system) so kernel updates keep coming.
-# Written last so earlier apt calls in the build do not see the source twice.
-set -eu
-if [ -s /etc/apt/trusted.gpg.d/linux-surface.gpg ] && dpkg -s linux-image-surface >/dev/null 2>&1; then
-  echo "deb [arch=amd64] https://pkg.surfacelinux.com/debian release main" > /etc/apt/sources.list.d/linux-surface.list
-fi

@@ -1,3 +1,0 @@
-#!/bin/sh
-export PYTHONPATH=/usr/lib/volumeup/lib
-exec python3 -m vu_services.updater "$@"

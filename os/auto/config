@@ -13,7 +13,6 @@ lb config noauto \
   --binary-images iso-hybrid \
   --bootloaders grub-efi \
   --uefi-secure-boot disable \
-  --linux-packages none \
   --apt-indices false \
   --apt-recommends false \
   --firmware-chroot false \

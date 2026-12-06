@@ -303,7 +303,6 @@ lb config noauto \
   --binary-images iso-hybrid \
   --bootloaders grub-efi \
   --uefi-secure-boot disable \
-  --linux-packages none \
   --apt-indices false \
   --apt-recommends false \
   --firmware-chroot false \
@@ -437,19 +436,25 @@ for u in apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer 
   systemctl mask "$u" 2>/dev/null || true
 done
 chmod 0440 /etc/sudoers.d/volumeup
-# ---- kernel: remove the stock Debian kernel if apt pulled it in as a dependency (unless it is the only one)
-if ls /boot/vmlinuz-*surface* >/dev/null 2>&1; then
-  dpkg -l 'linux-image-*-amd64' 2>/dev/null | awk '/^ii/{print $2}' | xargs -r apt-get purge -y || true
+# ---- kernel selection. live-build's own step installed the stock Debian kernel (linux-image-amd64) so that its
+# binary stage runs normally; here the linux-surface kernel REPLACES it, and gets "-amd64"-suffixed copies because
+# live-build finds the kernel by that flavour suffix.
+if dpkg -s linux-image-surface >/dev/null 2>&1; then
+  SK=$(dpkg-query -W -f='${Depends}' linux-image-surface | tr ',' '\n' | sed -e 's/([^)]*)//g' -e 's/|.*//' -e 's/^ *//' -e 's/ *$//' | grep '^linux-image-' | head -n1)
+  [ -n "$SK" ] || { echo "FATAL: cannot resolve the kernel package behind linux-image-surface" >&2; exit 1; }
+  KV=$(dpkg -L "$SK" | sed -n 's|^/boot/vmlinuz-||p' | head -n1)
+  [ -n "$KV" ] && [ -f "/boot/vmlinuz-$KV" ] || { echo "FATAL: kernel image of $SK not found in /boot" >&2; ls -la /boot >&2; exit 1; }
+  echo "Surface kernel: $SK ($KV)"
+  dpkg -l 'linux-image-*' | awk '/^ii/{print $2}' | grep -v -e "^$SK\$" -e '^linux-image-surface$' | xargs -r apt-get purge -y
+  update-initramfs -c -k "$KV"
+  case "$KV" in
+    *-amd64) ;;
+    *) cp "/boot/vmlinuz-$KV" "/boot/vmlinuz-$KV-amd64"; cp "/boot/initrd.img-$KV" "/boot/initrd.img-$KV-amd64" ;;
+  esac
+else
+  [ -f /usr/share/volumeup/KERNEL_FALLBACK ] || { echo "FATAL: linux-image-surface is not installed and no fallback was requested" >&2; exit 1; }
+  update-initramfs -c -k all
 fi
-update-initramfs -c -k all
-# live-build locates the kernel by flavour suffix ("-amd64"); linux-surface kernels are named differently,
-# so give each non-matching kernel/initrd a "-amd64"-suffixed copy. (Documented in docs/BUILD-FAILURE-ANALYSIS.md)
-for k in /boot/vmlinuz-*; do
-  v=${k#/boot/vmlinuz-}
-  case "$v" in *-amd64) continue ;; esac
-  [ -f "/boot/vmlinuz-$v-amd64" ] || cp "$k" "/boot/vmlinuz-$v-amd64"
-  [ -f "/boot/initrd.img-$v-amd64" ] || cp "/boot/initrd.img-$v" "/boot/initrd.img-$v-amd64"
-done
 ls -la /boot
 EOF
 
