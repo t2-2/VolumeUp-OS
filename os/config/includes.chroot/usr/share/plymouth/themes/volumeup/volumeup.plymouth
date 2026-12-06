@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=VolumeUp OS
+Description=VolumeUp OS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/volumeup
+ScriptFile=/usr/share/plymouth/themes/volumeup/volumeup.script

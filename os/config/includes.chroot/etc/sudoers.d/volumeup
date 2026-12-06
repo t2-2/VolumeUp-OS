@@ -1,0 +1,4 @@
+# The kiosk user may run exactly these root helpers (each validates its arguments).
+volumeup ALL=(root) NOPASSWD: /usr/local/sbin/volumeup-recover-root, /usr/local/sbin/volumeup-update, /usr/local/sbin/volumeup-config-root
+# Installer. The UI only offers it in a Live session; SETENV lets it reach the Wayland socket and the language.
+volumeup ALL=(root) NOPASSWD:SETENV: /usr/bin/calamares

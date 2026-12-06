@@ -1,0 +1,66 @@
+# Base packages. EVERY name here is verified against Debian trixie by scripts/preflight.sh before the build.
+# Kernel/firmware packages are resolved separately (volumeup-surface / volumeup-firmware lists, generated).
+live-boot
+live-config
+live-config-systemd
+systemd-sysv
+systemd-timesyncd
+sudo
+ca-certificates
+curl
+jq
+dbus-user-session
+polkitd
+util-linux
+usbutils
+pciutils
+iw
+rfkill
+# localisation: Hebrew (default) + English
+locales
+tzdata
+keyboard-configuration
+console-setup
+fonts-inter
+fonts-noto-core
+fonts-dejavu-core
+adwaita-icon-theme
+# kiosk: Cage (single-app Wayland compositor). No desktop environment.
+cage
+libgl1-mesa-dri
+libegl1
+libgbm1
+libglx-mesa0
+xkb-data
+xdg-utils
+plymouth
+# network / bluetooth / audio
+network-manager
+bluez
+pipewire
+pipewire-pulse
+pipewire-bin
+wireplumber
+libspa-0.2-bluetooth
+playerctl
+# power / hardware
+brightnessctl
+upower
+power-profiles-daemon
+zram-tools
+mokutil
+# VolumeUp OS shell runtime
+python3
+python3-gi
+gir1.2-gtk-4.0
+python3-evdev
+# installer (Calamares) and what the installed system needs to boot
+calamares
+calamares-settings-debian
+qt6-wayland
+grub-efi-amd64
+grub-efi-amd64-bin
+efibootmgr
+dosfstools
+e2fsprogs
+parted
