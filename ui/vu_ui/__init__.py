@@ -1,1 +1,0 @@
-"""VolumeUp OS component."""

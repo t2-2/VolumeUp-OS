@@ -1,6 +1,0 @@
-#!/bin/sh
-# Runs inside Cage. Background helpers first, then the supervisor (which owns the music client).
-export PYTHONPATH=/usr/lib/volumeup/lib${PYTHONPATH:+:$PYTHONPATH}
-python3 -m vu_services.gestures &
-python3 -m vu_services.keys &
-exec python3 -m vu_services.supervisor
