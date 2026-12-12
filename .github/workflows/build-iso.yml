@@ -54,6 +54,21 @@ jobs:
             /mnt/vu/src/dist/preflight.log
             /mnt/vu/src/dist/boot-check.txt
           if-no-files-found: error
+      - name: Boot the ISO in QEMU (UEFI, as a USB stick) - proves the live medium is found
+        run: |
+          set -o pipefail
+          sudo apt-get install -y qemu-system-x86 ovmf
+          [ -e /dev/kvm ] && sudo chmod 666 /dev/kvm || true
+          cd /mnt/vu/src && bash scripts/qemu-boot-test.sh os/qemu-test.iso 900 | tee dist/qemu-boot.log
+      - name: Upload the QEMU boot logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-boot-logs
+          path: |
+            /mnt/vu/src/dist/qemu-boot.log
+            /mnt/vu/src/dist/qemu-serial.log
+          if-no-files-found: ignore
       - name: Upload logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
