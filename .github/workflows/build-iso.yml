@@ -59,7 +59,8 @@ jobs:
           set -o pipefail
           sudo apt-get install -y qemu-system-x86 ovmf
           [ -e /dev/kvm ] && sudo chmod 666 /dev/kvm || true
-          cd /mnt/vu/src && bash scripts/qemu-boot-test.sh os/qemu-test.iso 900 | tee dist/qemu-boot.log
+          sudo chown -R "$USER" /mnt/vu/src/dist
+          cd /mnt/vu/src && QEMU_LOG_DIR=/mnt/vu/src/dist bash scripts/qemu-boot-test.sh os/qemu-test.iso 900 | tee dist/qemu-boot.log
       - name: Upload the QEMU boot logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,6 +69,7 @@ jobs:
           path: |
             /mnt/vu/src/dist/qemu-boot.log
             /mnt/vu/src/dist/qemu-serial.log
+            /mnt/vu/src/os/build.log
           if-no-files-found: ignore
       - name: Upload logs on failure
         if: failure()
